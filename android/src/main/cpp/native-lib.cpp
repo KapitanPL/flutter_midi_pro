@@ -150,6 +150,10 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_selectInstrume
         !validate_midi_value(env, program, "MIDI program must be between 0 and 127")) {
         return;
     }
+    if (bank < 0 || bank > 16383) {
+        throw_java_exception(env, "java/lang/IllegalArgumentException", "MIDI bank must be between 0 and 16383");
+        return;
+    }
     const auto soundfont = soundfonts.find(sfId);
     if (soundfont == soundfonts.end()) {
         throw_java_exception(env, "java/lang/IllegalArgumentException", "Unknown SoundFont ID");

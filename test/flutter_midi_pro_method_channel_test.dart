@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_midi_pro/flutter_midi_pro.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro_method_channel.dart';
 
 void main() {
@@ -8,6 +9,7 @@ void main() {
   const channel = MethodChannel('flutter_midi_pro');
   final calls = <MethodCall>[];
   final platform = MethodChannelFlutterMidiPro();
+  const midi = MidiPro();
 
   setUp(() {
     calls.clear();
@@ -97,5 +99,51 @@ void main() {
     expect(calls[0].method, 'unloadSoundfont');
     expect(calls[0].arguments, {'sfId': 12, 'resetPresets': false});
     expect(calls[1].method, 'dispose');
+  });
+
+  group('public argument validation', () {
+    test('rejects invalid SoundFont paths and IDs before invoking the channel',
+        () async {
+      await expectLater(midi.loadSoundfont(''), throwsArgumentError);
+      await expectLater(midi.listBanksAndPrograms(0), throwsArgumentError);
+      await expectLater(midi.unloadSoundfont(-1), throwsArgumentError);
+      expect(calls, isEmpty);
+    });
+
+    test('rejects invalid instrument selection values', () async {
+      await expectLater(
+        midi.selectInstrument(sfId: 1, channel: 16, bank: 0, program: 0),
+        throwsArgumentError,
+      );
+      await expectLater(
+        midi.selectInstrument(sfId: 1, channel: 0, bank: -1, program: 0),
+        throwsArgumentError,
+      );
+      await expectLater(
+        midi.selectInstrument(sfId: 1, channel: 0, bank: 0, program: 128),
+        throwsArgumentError,
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('rejects invalid note values', () async {
+      await expectLater(
+        midi.playNote(channel: -1, key: 60, velocity: 100),
+        throwsArgumentError,
+      );
+      await expectLater(
+        midi.playNote(channel: 0, key: 128, velocity: 100),
+        throwsArgumentError,
+      );
+      await expectLater(
+        midi.playNote(channel: 0, key: 60, velocity: 128),
+        throwsArgumentError,
+      );
+      await expectLater(
+        midi.stopNote(channel: 0, key: -1),
+        throwsArgumentError,
+      );
+      expect(calls, isEmpty);
+    });
   });
 }
