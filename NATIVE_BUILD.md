@@ -9,7 +9,8 @@ do not replace or delete them until that decision is made.
 ## Pinned inputs
 
 - FluidSynth: `v2.5.4`, commit
-  `57c19522838331da5aeae95433b0d776734907d8`.
+  `57c19522838331da5aeae95433b0d776734907d8`, from
+  `https://github.com/FluidSynth/fluidsynth.git`.
 - FluidSynth `gcem` submodule: `012ae73c6d0a2cb09ffe86475f5c6fba3926e200`.
 - Android NDK: `30.0.14904198`; Clang 21.0.0.
 - Android API level: 24; C++ runtime: shared libc++.
@@ -27,6 +28,10 @@ The locked static libsndfile graph is:
 | Ogg | 1.3.5 | BSD-2-Clause |
 | Vorbis | 1.3.7 | BSD-3-Clause |
 | Opus | 1.6.1 | BSD-3-Clause |
+
+Conan recipes come from `https://github.com/conan-io/conan-center-index` and
+download upstream releases from the Xiph/codec projects recorded by those
+locked recipe revisions.
 
 FluidSynth is LGPL-2.1. License files from all binary dependencies must be
 included in release notices before distribution.
