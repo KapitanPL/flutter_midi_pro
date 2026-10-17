@@ -4,8 +4,10 @@ import android.os.Debug
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
+import io.flutter.plugin.common.StandardMethodCodec
 
 /** FlutterMidiProPlugin */
 class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
@@ -65,6 +67,7 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
   }
 
   private lateinit var channel : MethodChannel
+  @Volatile
   private var fluidsynthReady = false
 
   private fun logMemory(label: String) {
@@ -92,7 +95,15 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
 
   override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
     Log.i(TAG, "onAttachedToEngine start")
-    channel = MethodChannel(flutterPluginBinding.binaryMessenger, "flutter_midi_pro")
+    val taskQueue = flutterPluginBinding.binaryMessenger.makeBackgroundTaskQueue(
+      BinaryMessenger.TaskQueueOptions().setIsSerial(true),
+    )
+    channel = MethodChannel(
+      flutterPluginBinding.binaryMessenger,
+      "flutter_midi_pro",
+      StandardMethodCodec.INSTANCE,
+      taskQueue,
+    )
     channel.setMethodCallHandler(this)
     logMemory("attached to engine")
     Log.i(TAG, "onAttachedToEngine complete")

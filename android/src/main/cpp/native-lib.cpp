@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
 
 // Global FluidSynth synthesizer instance
@@ -14,6 +15,7 @@ std::map<int, int> soundfonts;
 fluid_audio_driver_t* driver = NULL;
 fluid_settings_t* settings = NULL;
 bool isInitialized = false;
+std::mutex engineMutex;
 
 static void throw_java_exception(JNIEnv* env, const char* className, const char* message) {
     jclass exceptionClass = env->FindClass(className);
@@ -87,6 +89,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_nativePing(JNI
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_fluidsynthInit(JNIEnv* env,jclass clazz) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     __android_log_print(ANDROID_LOG_INFO, "FlutterMidiProNative", "fluidsynthInit");
     log_memory("before fluidsynthInit");
     if (isInitialized) {
@@ -120,6 +123,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_fluidsynthInit
 
 extern "C" JNIEXPORT int JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadSoundfont(JNIEnv* env, jclass clazz, jstring path, jboolean resetPresets) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env) || path == nullptr) {
         return -1;
     }
@@ -141,6 +145,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadSoundfont(
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_selectInstrument(JNIEnv* env, jclass clazz, jint sfId, jint channel, jint bank, jint program) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env) || !validate_channel(env, channel) ||
         !validate_midi_value(env, program, "MIDI program must be between 0 and 127")) {
         return;
@@ -161,6 +166,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_selectInstrume
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_playNote(JNIEnv* env, jclass clazz, jint channel, jint key, jint velocity) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env) || !validate_channel(env, channel) ||
         !validate_midi_value(env, key, "MIDI key must be between 0 and 127") ||
         !validate_midi_value(env, velocity, "MIDI velocity must be between 0 and 127")) {
@@ -173,6 +179,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_playNote(JNIEn
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNote(JNIEnv* env, jclass clazz, jint channel, jint key) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env) || !validate_channel(env, channel) ||
         !validate_midi_value(env, key, "MIDI key must be between 0 and 127")) {
         return;
@@ -184,6 +191,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNote(JNIEn
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_unloadSoundfont(JNIEnv* env, jclass clazz, jint sfId, jboolean resetPresets) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env)) {
         return;
     }
@@ -203,6 +211,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_unloadSoundfon
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_dispose(JNIEnv* env, jclass clazz) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     log_memory("before dispose");
     if (driver != nullptr) {
         delete_fluid_audio_driver(driver);
@@ -223,6 +232,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_dispose(JNIEnv
 
 extern "C" JNIEXPORT jobject JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_listBanksAndPrograms(JNIEnv* env, jclass clazz, jint sfId) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
     log_memory("before listBanksAndPrograms");
     if (!ensure_synth(env)) {
         return NULL;
