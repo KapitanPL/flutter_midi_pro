@@ -163,20 +163,30 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
         val channel = call.argument<Int>("channel")?:0
         val bank = call.argument<Int>("bank")?:0
         val program = call.argument<Int>("program")?:0
+        try {
           ensureFluidsynthReady()
           logMemory("before selectInstrument sfId=$sfId channel=$channel bank=$bank program=$program")
           selectInstrument(sfId, channel, bank, program)
           logMemory("after selectInstrument sfId=$sfId channel=$channel")
           result.success(null)
+        } catch (error: Throwable) {
+          Log.e(TAG, "selectInstrument failed", error)
+          result.error("SELECT_INSTRUMENT_FAILED", error.message, null)
+        }
         }
       "playNote" -> {
         val channel = call.argument<Int>("channel")
         val key = call.argument<Int>("key")
         val velocity = call.argument<Int>("velocity")
         if (channel != null && key != null && velocity != null) {
-          ensureFluidsynthReady()
-          playNote(channel, key, velocity)
-          result.success(null)
+          try {
+            ensureFluidsynthReady()
+            playNote(channel, key, velocity)
+            result.success(null)
+          } catch (error: Throwable) {
+            Log.e(TAG, "playNote failed", error)
+            result.error("PLAY_NOTE_FAILED", error.message, null)
+          }
         } else {
           result.error("INVALID_ARGUMENT", "channel, key, and velocity are required", null)
         }
@@ -185,9 +195,14 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
         val channel = call.argument<Int>("channel")
         val key = call.argument<Int>("key")
         if (channel != null && key != null) {
-          ensureFluidsynthReady()
-          stopNote(channel, key)
-          result.success(null)
+          try {
+            ensureFluidsynthReady()
+            stopNote(channel, key)
+            result.success(null)
+          } catch (error: Throwable) {
+            Log.e(TAG, "stopNote failed", error)
+            result.error("STOP_NOTE_FAILED", error.message, null)
+          }
         } else {
           result.error("INVALID_ARGUMENT", "channel and key are required", null)
         }
@@ -196,11 +211,16 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
         val sfId = call.argument<Int>("sfId")
         val resetPresets = call.argument<Boolean>("resetPresets") ?: false
         if (sfId != null) {
-          ensureFluidsynthReady()
-          logMemory("before unloadSoundfont sfId=$sfId")
-          unloadSoundfont(sfId, resetPresets)
-          logMemory("after unloadSoundfont sfId=$sfId")
-          result.success(null)
+          try {
+            ensureFluidsynthReady()
+            logMemory("before unloadSoundfont sfId=$sfId")
+            unloadSoundfont(sfId, resetPresets)
+            logMemory("after unloadSoundfont sfId=$sfId")
+            result.success(null)
+          } catch (error: Throwable) {
+            Log.e(TAG, "unloadSoundfont failed", error)
+            result.error("UNLOAD_SOUNDFONT_FAILED", error.message, null)
+          }
         } else {
           result.error("INVALID_ARGUMENT", "sfId is required", null)
         }
@@ -215,17 +235,22 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
         result.success(null)
       }
      "listBanksAndPrograms" -> {
-                val sfId = call.argument<Int>("sfId") ?: 0
-                ensureFluidsynthReady()
-                logMemory("before listBanksAndPrograms sfId=$sfId")
-                val mapOfPrograms = listBanksAndPrograms(sfId)
-                logMemory("after listBanksAndPrograms sfId=$sfId")
-                val banksAndPrograms = mapOfPrograms?.mapValues { it.value.toMap() }
-                if (banksAndPrograms != null) {
-                    result.success(banksAndPrograms)
-                } else {
-                    result.error("INVALID_ARGUMENT", "Could not retrieve banks and programs", null)
-                }
+        val sfId = call.argument<Int>("sfId") ?: 0
+        try {
+          ensureFluidsynthReady()
+          logMemory("before listBanksAndPrograms sfId=$sfId")
+          val mapOfPrograms = listBanksAndPrograms(sfId)
+          logMemory("after listBanksAndPrograms sfId=$sfId")
+          val banksAndPrograms = mapOfPrograms?.mapValues { it.value.toMap() }
+          if (banksAndPrograms != null) {
+            result.success(banksAndPrograms)
+          } else {
+            result.error("INVALID_ARGUMENT", "Could not retrieve banks and programs", null)
+          }
+        } catch (error: Throwable) {
+          Log.e(TAG, "listBanksAndPrograms failed", error)
+          result.error("LIST_PROGRAMS_FAILED", error.message, null)
+        }
             }
       else -> result.notImplemented()
     }
@@ -233,5 +258,14 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     channel.setMethodCallHandler(null)
+    if (fluidsynthReady) {
+      try {
+        dispose()
+      } catch (error: Throwable) {
+        Log.e(TAG, "dispose during engine detach failed", error)
+      } finally {
+        fluidsynthReady = false
+      }
+    }
   }
 }

@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
-#include <stdexcept>
 #include <string>
 
 // Global FluidSynth synthesizer instance
@@ -15,6 +14,38 @@ std::map<int, int> soundfonts;
 fluid_audio_driver_t* driver = NULL;
 fluid_settings_t* settings = NULL;
 bool isInitialized = false;
+
+static void throw_java_exception(JNIEnv* env, const char* className, const char* message) {
+    jclass exceptionClass = env->FindClass(className);
+    if (exceptionClass != nullptr) {
+        env->ThrowNew(exceptionClass, message);
+        env->DeleteLocalRef(exceptionClass);
+    }
+}
+
+static bool ensure_synth(JNIEnv* env) {
+    if (isInitialized && synth != nullptr) {
+        return true;
+    }
+    throw_java_exception(env, "java/lang/IllegalStateException", "FluidSynth is not initialized");
+    return false;
+}
+
+static bool validate_channel(JNIEnv* env, int channel) {
+    if (channel >= 0 && channel < 16) {
+        return true;
+    }
+    throw_java_exception(env, "java/lang/IllegalArgumentException", "MIDI channel must be between 0 and 15");
+    return false;
+}
+
+static bool validate_midi_value(JNIEnv* env, int value, const char* message) {
+    if (value >= 0 && value <= 127) {
+        return true;
+    }
+    throw_java_exception(env, "java/lang/IllegalArgumentException", message);
+    return false;
+}
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     __android_log_print(ANDROID_LOG_INFO, "FlutterMidiProNative", "JNI_OnLoad native-lib loaded");
@@ -59,20 +90,43 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_fluidsynthInit
     __android_log_print(ANDROID_LOG_INFO, "FlutterMidiProNative", "fluidsynthInit");
     log_memory("before fluidsynthInit");
     if (isInitialized) {
-        throw std::runtime_error("FluidSynth is already initialized");
-    } else {
-        settings = new_fluid_settings();
-        fluid_settings_setint(settings, "synth.dynamic-sample-loading", 1);
-        synth = new_fluid_synth(settings);
-        driver = new_fluid_audio_driver(settings, synth);
-        isInitialized = true;
+        return;
     }
+    settings = new_fluid_settings();
+    if (settings == nullptr) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to create FluidSynth settings");
+        return;
+    }
+    fluid_settings_setint(settings, "synth.dynamic-sample-loading", 1);
+    synth = new_fluid_synth(settings);
+    if (synth == nullptr) {
+        delete_fluid_settings(settings);
+        settings = nullptr;
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to create FluidSynth synthesizer");
+        return;
+    }
+    driver = new_fluid_audio_driver(settings, synth);
+    if (driver == nullptr) {
+        delete_fluid_synth(synth);
+        delete_fluid_settings(settings);
+        synth = nullptr;
+        settings = nullptr;
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to create FluidSynth audio driver");
+        return;
+    }
+    isInitialized = true;
     log_memory("after fluidsynthInit");
 }
 
 extern "C" JNIEXPORT int JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadSoundfont(JNIEnv* env, jclass clazz, jstring path, jboolean resetPresets) {
+    if (!ensure_synth(env) || path == nullptr) {
+        return -1;
+    }
     const char *nativePath = env->GetStringUTFChars(path, nullptr);
+    if (nativePath == nullptr) {
+        return -1;
+    }
     __android_log_print(ANDROID_LOG_INFO, "FlutterMidiProNative", "loadSoundfont path=%s resetPresets=%d", nativePath, resetPresets ? 1 : 0);
     log_memory("before fluid_synth_sfload");
     int sfId = fluid_synth_sfload(synth, nativePath, resetPresets);
@@ -87,26 +141,62 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadSoundfont(
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_selectInstrument(JNIEnv* env, jclass clazz, jint sfId, jint channel, jint bank, jint program) {
+    if (!ensure_synth(env) || !validate_channel(env, channel) ||
+        !validate_midi_value(env, program, "MIDI program must be between 0 and 127")) {
+        return;
+    }
+    const auto soundfont = soundfonts.find(sfId);
+    if (soundfont == soundfonts.end()) {
+        throw_java_exception(env, "java/lang/IllegalArgumentException", "Unknown SoundFont ID");
+        return;
+    }
     __android_log_print(ANDROID_LOG_INFO, "FlutterMidiProNative", "selectInstrument sfId=%d channel=%d bank=%d program=%d", sfId, channel, bank, program);
     log_memory("before fluid_synth_program_select");
-    fluid_synth_program_select(synth, channel, soundfonts[sfId], bank, program);
+    if (fluid_synth_program_select(synth, channel, soundfont->second, bank, program) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to select FluidSynth program");
+        return;
+    }
     log_memory("after fluid_synth_program_select");
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_playNote(JNIEnv* env, jclass clazz, jint channel, jint key, jint velocity) {
-    fluid_synth_noteon(synth, channel, key, velocity);
+    if (!ensure_synth(env) || !validate_channel(env, channel) ||
+        !validate_midi_value(env, key, "MIDI key must be between 0 and 127") ||
+        !validate_midi_value(env, velocity, "MIDI velocity must be between 0 and 127")) {
+        return;
+    }
+    if (fluid_synth_noteon(synth, channel, key, velocity) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to start FluidSynth note");
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNote(JNIEnv* env, jclass clazz, jint channel, jint key) {
-    fluid_synth_noteoff(synth, channel, key);
+    if (!ensure_synth(env) || !validate_channel(env, channel) ||
+        !validate_midi_value(env, key, "MIDI key must be between 0 and 127")) {
+        return;
+    }
+    if (fluid_synth_noteoff(synth, channel, key) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to stop FluidSynth note");
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_unloadSoundfont(JNIEnv* env, jclass clazz, jint sfId, jboolean resetPresets) {
+    if (!ensure_synth(env)) {
+        return;
+    }
+    const auto soundfont = soundfonts.find(sfId);
+    if (soundfont == soundfonts.end()) {
+        throw_java_exception(env, "java/lang/IllegalArgumentException", "Unknown SoundFont ID");
+        return;
+    }
     log_memory("before fluid_synth_sfunload");
-    fluid_synth_sfunload(synth, soundfonts[sfId], resetPresets);
+    if (fluid_synth_sfunload(synth, soundfont->second, resetPresets) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to unload FluidSynth SoundFont");
+        return;
+    }
     soundfonts.erase(sfId);
     log_memory("after fluid_synth_sfunload");
 }
@@ -114,9 +204,15 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_unloadSoundfon
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_dispose(JNIEnv* env, jclass clazz) {
     log_memory("before dispose");
-    delete_fluid_audio_driver(driver);
-    delete_fluid_synth(synth);
-    delete_fluid_settings(settings);
+    if (driver != nullptr) {
+        delete_fluid_audio_driver(driver);
+    }
+    if (synth != nullptr) {
+        delete_fluid_synth(synth);
+    }
+    if (settings != nullptr) {
+        delete_fluid_settings(settings);
+    }
     synth = NULL;
     driver = NULL;
     settings = NULL;
@@ -128,6 +224,9 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_dispose(JNIEnv
 extern "C" JNIEXPORT jobject JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_listBanksAndPrograms(JNIEnv* env, jclass clazz, jint sfId) {
     log_memory("before listBanksAndPrograms");
+    if (!ensure_synth(env)) {
+        return NULL;
+    }
     fluid_sfont_t* sfont = fluid_synth_get_sfont_by_id(synth, sfId);
     if (!sfont) {
         return NULL;
@@ -146,6 +245,8 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_listBanksAndPr
     jclass mapClass = env->FindClass("java/util/HashMap");
     jmethodID mapConstructor = env->GetMethodID(mapClass, "<init>", "()V");
     jmethodID mapPut = env->GetMethodID(mapClass, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+    jclass integerClass = env->FindClass("java/lang/Integer");
+    jmethodID integerConstructor = env->GetMethodID(integerClass, "<init>", "(I)V");
 
     jobject outerMap = env->NewObject(mapClass, mapConstructor);
 
@@ -154,12 +255,19 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_listBanksAndPr
         for (const auto& programEntry : bankEntry.second) {
             jint programNum = programEntry.first;
             jstring programName = env->NewStringUTF(programEntry.second.c_str());
-            env->CallObjectMethod(innerMap, mapPut, env->NewObject(env->FindClass("java/lang/Integer"), env->GetMethodID(env->FindClass("java/lang/Integer"), "<init>", "(I)V"), programNum), programName);
+            jobject programKey = env->NewObject(integerClass, integerConstructor, programNum);
+            env->CallObjectMethod(innerMap, mapPut, programKey, programName);
+            env->DeleteLocalRef(programKey);
             env->DeleteLocalRef(programName);
         }
-        env->CallObjectMethod(outerMap, mapPut, env->NewObject(env->FindClass("java/lang/Integer"), env->GetMethodID(env->FindClass("java/lang/Integer"), "<init>", "(I)V"), bankEntry.first), innerMap);
+        jobject bankKey = env->NewObject(integerClass, integerConstructor, bankEntry.first);
+        env->CallObjectMethod(outerMap, mapPut, bankKey, innerMap);
+        env->DeleteLocalRef(bankKey);
         env->DeleteLocalRef(innerMap);
     }
+
+    env->DeleteLocalRef(integerClass);
+    env->DeleteLocalRef(mapClass);
 
     log_memory("after listBanksAndPrograms");
     return outerMap;
