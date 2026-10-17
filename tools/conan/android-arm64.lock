@@ -1,0 +1,15 @@
+{
+    "version": "0.5",
+    "requires": [
+        "vorbis/1.3.7#a019e93187ade6ee8a51762f88092604%1743676138.386",
+        "opus/1.6.1#7e0197357d52694054095d4c9a3afc10%1782819563.442",
+        "ogg/1.3.5#e8186fe05ebe9f8e706fa4bde2164d12%1743515256.147",
+        "libsndfile/1.2.2#331a3bf2dc523194f5b4880ca807072a%1766399665.629",
+        "flac/1.4.2#a903f1a261e796e4a1061fdfd48927a3%1761738290.975"
+    ],
+    "build_requires": [
+        "cmake/4.4.4#fec9c7048fae91e03c31e59977cd9c12%1791276141.315"
+    ],
+    "python_requires": [],
+    "config_requires": []
+}
