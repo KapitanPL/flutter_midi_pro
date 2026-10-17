@@ -4,19 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro_platform_interface.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// The FlutterMidiPro class provides functions for writing to and loading soundfont
-/// files, as well as playing and stopping MIDI notes.
+/// A facade over the process-wide native MIDI engine.
 ///
-/// To use this class, you must first call the [init] method. Then, you can load a
-/// soundfont file using the [loadSoundfont] method. After loading a soundfont file,
-/// you can select an instrument using the [selectInstrument] method. Finally, you
-/// can play and stop notes using the [playNote] and [stopNote] methods.
-///
-/// To stop all notes on a channel, you can use the [stopAllNotes] method.
-///
-/// To dispose of the FlutterMidiPro instance, you can use the [dispose] method.
+/// Every construction returns the same facade because the Android implementation
+/// owns one FluidSynth engine. Calling [dispose] therefore disposes shared engine
+/// state, not resources belonging to one Dart reference.
 class MidiPro {
-  const MidiPro();
+  static final MidiPro _instance = MidiPro._();
+
+  factory MidiPro() => _instance;
+
+  MidiPro._();
 
   void _validateSoundfontId(int sfId) {
     if (sfId <= 0) {

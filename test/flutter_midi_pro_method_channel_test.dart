@@ -9,7 +9,7 @@ void main() {
   const channel = MethodChannel('flutter_midi_pro');
   final calls = <MethodCall>[];
   final platform = MethodChannelFlutterMidiPro();
-  const midi = MidiPro();
+  final midi = MidiPro();
 
   setUp(() {
     calls.clear();
@@ -37,6 +37,10 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+  });
+
+  test('exposes one facade for the process-wide native engine', () {
+    expect(identical(MidiPro(), MidiPro()), isTrue);
   });
 
   test('uses the registered method-channel name for diagnostics', () async {
