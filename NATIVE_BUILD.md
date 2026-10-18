@@ -2,9 +2,8 @@
 
 ## Supported build targets
 
-The reproducible build currently supports `arm64-v8a` and `x86_64`. Whether to
-remove the older `armeabi-v7a` and `x86` artifacts remains a product decision;
-do not replace or delete them until that decision is made.
+The Android plugin supports the 64-bit `arm64-v8a` and `x86_64` ABIs.
+The legacy 32-bit `armeabi-v7a` and `x86` targets are not supported.
 
 ## Pinned inputs
 
@@ -69,11 +68,6 @@ tools/inspect_android_native_libs.sh \
 - Committed ARM64 FluidSynth identifies as 2.5.4, is AArch64, has 16 KiB LOAD
   alignment, and depends on Android system libraries plus `libc++_shared.so`.
 - Committed x86_64 FluidSynth has the same high-level shape and version.
-- Committed armeabi-v7a and x86 FluidSynth identify as 2.3.5, use 4 KiB LOAD
-  alignment, and depend on the older bundled GLib, libinstpatch, libsndfile,
-  codec, OpenMP, and Oboe libraries.
-- Exact historical source/recipe provenance for committed binaries was not
-  recorded and cannot be reconstructed from ELF metadata alone.
 
 ## 2026-10-17 isolated ARM64 result
 
