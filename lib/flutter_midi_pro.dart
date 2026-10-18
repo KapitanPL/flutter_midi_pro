@@ -4,19 +4,35 @@ import 'package:flutter/services.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro_platform_interface.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// The FlutterMidiPro class provides functions for writing to and loading soundfont
-/// files, as well as playing and stopping MIDI notes.
+/// A facade over the process-wide native MIDI engine.
 ///
-/// To use this class, you must first call the [init] method. Then, you can load a
-/// soundfont file using the [loadSoundfont] method. After loading a soundfont file,
-/// you can select an instrument using the [selectInstrument] method. Finally, you
-/// can play and stop notes using the [playNote] and [stopNote] methods.
-///
-/// To stop all notes on a channel, you can use the [stopAllNotes] method.
-///
-/// To dispose of the FlutterMidiPro instance, you can use the [dispose] method.
+/// Every construction returns the same facade because the Android implementation
+/// owns one FluidSynth engine. Calling [dispose] therefore disposes shared engine
+/// state, not resources belonging to one Dart reference.
 class MidiPro {
-  const MidiPro();
+  static final MidiPro _instance = MidiPro._();
+
+  factory MidiPro() => _instance;
+
+  MidiPro._();
+
+  void _validateSoundfontId(int sfId) {
+    if (sfId <= 0) {
+      throw ArgumentError.value(sfId, 'sfId', 'must be greater than zero');
+    }
+  }
+
+  void _validateChannel(int channel) {
+    if (channel < 0 || channel > 15) {
+      throw ArgumentError.value(channel, 'channel', 'must be between 0 and 15');
+    }
+  }
+
+  void _validateMidiValue(int value, String name) {
+    if (value < 0 || value > 127) {
+      throw ArgumentError.value(value, name, 'must be between 0 and 127');
+    }
+  }
 
   Future<String> ping() async {
     return FlutterMidiProPlatform.instance.ping();
@@ -37,6 +53,9 @@ class MidiPro {
   /// Loads a soundfont file from the specified path.
   /// Returns the soundfont ID.
   Future<int> loadSoundfont(String path, {bool? resetPresets}) async {
+    if (path.isEmpty || path == '/') {
+      throw ArgumentError.value(path, 'path', 'must identify a SoundFont file');
+    }
     String finalPath = '';
     if (path.startsWith('assets')) {
       final tempDir = await getTemporaryDirectory();
@@ -86,11 +105,18 @@ class MidiPro {
     /// have banks, set this to 0.
     int bank = 0,
   }) async {
+    _validateSoundfontId(sfId);
+    _validateChannel(channel);
+    if (bank < 0 || bank > 16383) {
+      throw ArgumentError.value(bank, 'bank', 'must be between 0 and 16383');
+    }
+    _validateMidiValue(program, 'program');
     return FlutterMidiProPlatform.instance
         .selectInstrument(sfId, channel, bank, program);
   }
 
   Future<Map<int, Map<int, String>>> listBanksAndPrograms(int sfId) async {
+    _validateSoundfontId(sfId);
     return FlutterMidiProPlatform.instance.listBanksAndPrograms(sfId);
   }
 
@@ -111,6 +137,9 @@ class MidiPro {
     /// The velocity of the note. This is a number from 0 to 127.
     required int velocity,
   }) async {
+    _validateChannel(channel);
+    _validateMidiValue(key, 'key');
+    _validateMidiValue(velocity, 'velocity');
     return FlutterMidiProPlatform.instance.playNote(channel, key, velocity);
   }
 
@@ -127,6 +156,8 @@ class MidiPro {
     /// The MIDI note number. This is a number from 0 to 127.
     required int key,
   }) async {
+    _validateChannel(channel);
+    _validateMidiValue(key, 'key');
     return FlutterMidiProPlatform.instance.stopNote(channel, key);
   }
 
@@ -134,6 +165,7 @@ class MidiPro {
   /// The soundfont ID is the ID returned by the [loadSoundfont] method.
   /// If resetPresets is true, the presets will be reset to the default values.
   Future<void> unloadSoundfont(int sfId, {bool? resetPresets}) async {
+    _validateSoundfontId(sfId);
     return FlutterMidiProPlatform.instance
         .unloadSoundfont(sfId, resetPresets: resetPresets);
   }
@@ -155,6 +187,7 @@ class MidiPro {
     /// The MIDI channel. This is a number from 0 to 15. Channel numbers start at 0.
     required int channel,
   }) async {
+    _validateChannel(channel);
     for (int i = 0; i < 128; i++) {
       await stopNote(
         channel: channel,
