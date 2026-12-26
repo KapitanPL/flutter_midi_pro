@@ -188,9 +188,10 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNote(JNIEn
         !validate_midi_value(env, key, "MIDI key must be between 0 and 127")) {
         return;
     }
-    if (fluid_synth_noteoff(synth, channel, key) != FLUID_OK) {
-        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to stop FluidSynth note");
-    }
+    // Stopping an inactive note is intentionally a no-op. The public API
+    // validates the channel and key above, while FluidSynth may report a
+    // failure when there is no matching active voice to stop.
+    fluid_synth_noteoff(synth, channel, key);
 }
 
 extern "C" JNIEXPORT void JNICALL
