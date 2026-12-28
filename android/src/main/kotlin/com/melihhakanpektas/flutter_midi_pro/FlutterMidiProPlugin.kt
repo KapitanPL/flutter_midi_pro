@@ -55,7 +55,13 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
     private external fun playNote(channel: Int, key: Int, velocity: Int)
 
     @JvmStatic
+    private external fun startNote(channel: Int, key: Int, velocity: Int): Int
+
+    @JvmStatic
     private external fun stopNote(channel: Int, key: Int)
+
+    @JvmStatic
+    private external fun stopNoteById(noteId: Int)
 
     @JvmStatic
     private external fun listBanksAndPrograms(sfId: Int): HashMap<Int, HashMap<Int, String>>?
@@ -202,6 +208,22 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
           result.error("INVALID_ARGUMENT", "channel, key, and velocity are required", null)
         }
       }
+      "startNote" -> {
+        val channel = call.argument<Int>("channel")
+        val key = call.argument<Int>("key")
+        val velocity = call.argument<Int>("velocity")
+        if (channel != null && key != null && velocity != null) {
+          try {
+            ensureFluidsynthReady()
+            result.success(startNote(channel, key, velocity))
+          } catch (error: Throwable) {
+            Log.e(TAG, "startNote failed", error)
+            result.error("START_NOTE_FAILED", error.message, null)
+          }
+        } else {
+          result.error("INVALID_ARGUMENT", "channel, key, and velocity are required", null)
+        }
+      }
       "stopNote" -> {
         val channel = call.argument<Int>("channel")
         val key = call.argument<Int>("key")
@@ -216,6 +238,21 @@ class FlutterMidiProPlugin: FlutterPlugin, MethodCallHandler {
           }
         } else {
           result.error("INVALID_ARGUMENT", "channel and key are required", null)
+        }
+      }
+      "stopNoteById" -> {
+        val noteId = call.argument<Int>("noteId")
+        if (noteId != null) {
+          try {
+            ensureFluidsynthReady()
+            stopNoteById(noteId)
+            result.success(null)
+          } catch (error: Throwable) {
+            Log.e(TAG, "stopNoteById failed", error)
+            result.error("STOP_NOTE_BY_ID_FAILED", error.message, null)
+          }
+        } else {
+          result.error("INVALID_ARGUMENT", "noteId is required", null)
         }
       }
       "unloadSoundfont" -> {

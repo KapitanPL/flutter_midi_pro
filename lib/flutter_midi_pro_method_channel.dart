@@ -65,8 +65,20 @@ class MethodChannelFlutterMidiPro extends FlutterMidiProPlatform {
   }
 
   @override
+  Future<int> startNote(int channel, int key, int velocity) async {
+    final int noteId = await _channel.invokeMethod(
+        'startNote', {'channel': channel, 'key': key, 'velocity': velocity});
+    return noteId;
+  }
+
+  @override
   Future<void> stopNote(int channel, int key) async {
     await _channel.invokeMethod('stopNote', {'channel': channel, 'key': key});
+  }
+
+  @override
+  Future<void> stopNoteById(int noteId) async {
+    await _channel.invokeMethod('stopNoteById', {'noteId': noteId});
   }
 
   @override
