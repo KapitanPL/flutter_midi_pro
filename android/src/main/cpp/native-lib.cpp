@@ -17,6 +17,18 @@ fluid_settings_t* settings = NULL;
 bool isInitialized = false;
 std::mutex engineMutex;
 
+struct ActiveNote {
+    int channel;
+    int key;
+    int internalChannel;
+};
+
+std::map<int, ActiveNote> activeNotes;
+int nextNoteId = 1;
+
+static constexpr int kPublicMidiChannels = 16;
+static constexpr int kInternalMidiChannels = 256;
+
 static void throw_java_exception(JNIEnv* env, const char* className, const char* message) {
     jclass exceptionClass = env->FindClass(className);
     if (exceptionClass != nullptr) {
@@ -100,6 +112,10 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_fluidsynthInit
         throw_java_exception(env, "java/lang/IllegalStateException", "Unable to create FluidSynth settings");
         return;
     }
+    // Keep the public 16 MIDI channels intact and reserve the remaining
+    // channels for note IDs. Each note ID gets its own channel so identical
+    // pitches can be released independently.
+    fluid_settings_setint(settings, "synth.midi-channels", kInternalMidiChannels);
     fluid_settings_setint(settings, "synth.dynamic-sample-loading", 1);
     synth = new_fluid_synth(settings);
     if (synth == nullptr) {
@@ -170,15 +186,103 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_selectInstrume
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_playNote(JNIEnv* env, jclass clazz, jint channel, jint key, jint velocity) {
+    // Keep the original API as a compatibility alias. Its returned note ID is
+    // intentionally ignored by the old method-channel contract.
     const std::lock_guard<std::mutex> lock(engineMutex);
     if (!ensure_synth(env) || !validate_channel(env, channel) ||
         !validate_midi_value(env, key, "MIDI key must be between 0 and 127") ||
         !validate_midi_value(env, velocity, "MIDI velocity must be between 0 and 127")) {
         return;
     }
-    if (fluid_synth_noteon(synth, channel, key, velocity) != FLUID_OK) {
-        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to start FluidSynth note");
+    // Use the note-ID routing internally while retaining the void JNI signature.
+
+    int internalChannel = -1;
+    for (int candidate = kPublicMidiChannels; candidate < kInternalMidiChannels; ++candidate) {
+        bool used = false;
+        for (const auto& entry : activeNotes) {
+            if (entry.second.internalChannel == candidate) {
+                used = true;
+                break;
+            }
+        }
+        if (!used) {
+            internalChannel = candidate;
+            break;
+        }
     }
+    if (internalChannel < 0) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "No internal MIDI channel is available");
+        return;
+    }
+    int sfontId = 0;
+    int bank = 0;
+    int program = 0;
+    if (fluid_synth_get_program(synth, channel, &sfontId, &bank, &program) != FLUID_OK ||
+        fluid_synth_program_select(synth, internalChannel, sfontId, bank, program) != FLUID_OK ||
+        fluid_synth_noteon(synth, internalChannel, key, velocity) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to start FluidSynth note");
+        return;
+    }
+    int noteId = nextNoteId++;
+    if (nextNoteId <= 0) {
+        nextNoteId = 1;
+    }
+    while (activeNotes.find(noteId) != activeNotes.end()) {
+        noteId = nextNoteId++;
+        if (nextNoteId <= 0) {
+            nextNoteId = 1;
+        }
+    }
+    activeNotes[noteId] = {channel, key, internalChannel};
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_startNote(JNIEnv* env, jclass clazz, jint channel, jint key, jint velocity) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
+    if (!ensure_synth(env) || !validate_channel(env, channel) ||
+        !validate_midi_value(env, key, "MIDI key must be between 0 and 127") ||
+        !validate_midi_value(env, velocity, "MIDI velocity must be between 0 and 127")) {
+        return -1;
+    }
+    int internalChannel = -1;
+    for (int candidate = kPublicMidiChannels; candidate < kInternalMidiChannels; ++candidate) {
+        bool used = false;
+        for (const auto& entry : activeNotes) {
+            if (entry.second.internalChannel == candidate) {
+                used = true;
+                break;
+            }
+        }
+        if (!used) {
+            internalChannel = candidate;
+            break;
+        }
+    }
+    if (internalChannel < 0) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "No internal MIDI channel is available");
+        return -1;
+    }
+    int sfontId = 0;
+    int bank = 0;
+    int program = 0;
+    if (fluid_synth_get_program(synth, channel, &sfontId, &bank, &program) != FLUID_OK ||
+        fluid_synth_program_select(synth, internalChannel, sfontId, bank, program) != FLUID_OK ||
+        fluid_synth_noteon(synth, internalChannel, key, velocity) != FLUID_OK) {
+        throw_java_exception(env, "java/lang/IllegalStateException", "Unable to start FluidSynth note");
+        return -1;
+    }
+    int noteId = nextNoteId++;
+    if (nextNoteId <= 0) {
+        nextNoteId = 1;
+    }
+    while (activeNotes.find(noteId) != activeNotes.end()) {
+        noteId = nextNoteId++;
+        if (nextNoteId <= 0) {
+            nextNoteId = 1;
+        }
+    }
+    activeNotes[noteId] = {channel, key, internalChannel};
+    return noteId;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -188,10 +292,32 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNote(JNIEn
         !validate_midi_value(env, key, "MIDI key must be between 0 and 127")) {
         return;
     }
-    // Stopping an inactive note is intentionally a no-op. The public API
-    // validates the channel and key above, while FluidSynth may report a
-    // failure when there is no matching active voice to stop.
+    // Stop every note-ID instance matching this public channel and key.
+    for (auto it = activeNotes.begin(); it != activeNotes.end();) {
+        if (it->second.channel == channel && it->second.key == key) {
+            fluid_synth_noteoff(synth, it->second.internalChannel, key);
+            it = activeNotes.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    // Also preserve the old behavior for notes created by older/native users.
     fluid_synth_noteoff(synth, channel, key);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_stopNoteById(JNIEnv* env, jclass clazz, jint noteId) {
+    const std::lock_guard<std::mutex> lock(engineMutex);
+    if (!ensure_synth(env)) {
+        return;
+    }
+    const auto note = activeNotes.find(noteId);
+    if (note == activeNotes.end()) {
+        // Stopping an already stopped ID is intentionally idempotent.
+        return;
+    }
+    fluid_synth_noteoff(synth, note->second.internalChannel, note->second.key);
+    activeNotes.erase(note);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -231,6 +357,8 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_dispose(JNIEnv
     driver = NULL;
     settings = NULL;
     soundfonts.clear();
+    activeNotes.clear();
+    nextNoteId = 1;
     isInitialized = false;
     log_memory("after dispose");
 }

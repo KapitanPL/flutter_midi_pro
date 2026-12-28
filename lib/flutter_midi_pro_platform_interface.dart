@@ -40,8 +40,16 @@ abstract class FlutterMidiProPlatform extends PlatformInterface {
     throw UnimplementedError('playNote() has not been implemented.');
   }
 
+  Future<int> startNote(int channel, int key, int velocity) {
+    throw UnimplementedError('startNote() has not been implemented.');
+  }
+
   Future<void> stopNote(int channel, int key) {
     throw UnimplementedError('stopNote() has not been implemented.');
+  }
+
+  Future<void> stopNoteById(int noteId) {
+    throw UnimplementedError('stopNoteById() has not been implemented.');
   }
 
   Future<void> unloadSoundfont(int sfId, {bool? resetPresets}) {

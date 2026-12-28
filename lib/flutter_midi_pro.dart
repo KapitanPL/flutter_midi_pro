@@ -143,6 +143,21 @@ class MidiPro {
     return FlutterMidiProPlatform.instance.playNote(channel, key, velocity);
   }
 
+  /// Starts a note and returns an ID that can be used to stop this exact note.
+  ///
+  /// Unlike [stopNote], this remains unambiguous when multiple notes have the
+  /// same channel and MIDI key.
+  Future<int> startNote({
+    int channel = 0,
+    required int key,
+    required int velocity,
+  }) async {
+    _validateChannel(channel);
+    _validateMidiValue(key, 'key');
+    _validateMidiValue(velocity, 'velocity');
+    return FlutterMidiProPlatform.instance.startNote(channel, key, velocity);
+  }
+
   /// Stops a note on the specified channel.
   /// The channel is a number from 0 to 15.
   /// The key is the MIDI note number. This is a number from 0 to 127.
@@ -159,6 +174,14 @@ class MidiPro {
     _validateChannel(channel);
     _validateMidiValue(key, 'key');
     return FlutterMidiProPlatform.instance.stopNote(channel, key);
+  }
+
+  /// Stops the exact note returned by [startNote].
+  Future<void> stopNoteById(int noteId) async {
+    if (noteId <= 0) {
+      throw ArgumentError.value(noteId, 'noteId', 'must be greater than zero');
+    }
+    return FlutterMidiProPlatform.instance.stopNoteById(noteId);
   }
 
   /// Unloads a soundfont from memory.

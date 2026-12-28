@@ -96,6 +96,28 @@ void main() {
     expect(calls[1].arguments, {'channel': 2, 'key': 64});
   });
 
+  test('starts a note with an ID and stops that ID', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'startNote') return 41;
+      return null;
+    });
+
+    final noteId = await midi.startNote(key: 60, velocity: 100);
+    await midi.stopNoteById(noteId);
+
+    expect(noteId, 41);
+    expect(calls[0].method, 'startNote');
+    expect(calls[0].arguments, {
+      'channel': 0,
+      'key': 60,
+      'velocity': 100,
+    });
+    expect(calls[1].method, 'stopNoteById');
+    expect(calls[1].arguments, {'noteId': 41});
+  });
+
   test('sends unload and dispose commands', () async {
     await platform.unloadSoundfont(12, resetPresets: false);
     await platform.dispose();
